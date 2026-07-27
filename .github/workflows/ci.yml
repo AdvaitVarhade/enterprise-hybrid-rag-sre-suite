@@ -26,6 +26,13 @@ jobs:
           pip install -r requirements.txt
           pip install ragas==0.2.2 langchain-google-vertexai datasets nltk
 
+      - name: Build Vector Index (Ingestion)
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python src/ingestion.py
+
       - name: Run Ragas Evaluation
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}

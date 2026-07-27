@@ -80,14 +80,19 @@ def ingest_documents():
     """Bulk ingestion for data/ directory."""
     data_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data")
     if not os.path.exists(data_dir):
-        print(f"Data directory {data_dir} does not exist.")
-        return
+        os.makedirs(data_dir, exist_ok=True)
 
     files = []
     files.extend(glob.glob(os.path.join(data_dir, "**/*.md"), recursive=True))
     files.extend(glob.glob(os.path.join(data_dir, "**/*.txt"), recursive=True))
     files.extend(glob.glob(os.path.join(data_dir, "**/*.pdf"), recursive=True))
     
+    if not files:
+        print(f"No documents found in {data_dir}. Generating sample corpus...")
+        from sample_data_generator import generate_sample_corpus
+        generate_sample_corpus(data_dir)
+        files.extend(glob.glob(os.path.join(data_dir, "**/*.md"), recursive=True))
+
     for f in files:
         ingest_file(f)
 

@@ -30,6 +30,11 @@ def get_retrieval_chain():
     print("  -> Initializing BM25 Retriever...")
     import pickle
     chunks_path = os.path.join(persist_dir, "chunks.pkl")
+    if not os.path.exists(chunks_path):
+        print("  -> chunks.pkl not found! Automatically running ingestion...")
+        from ingestion import ingest_documents
+        ingest_documents()
+
     with open(chunks_path, "rb") as f:
         docs = pickle.load(f)
     from langchain_community.retrievers import BM25Retriever
