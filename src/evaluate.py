@@ -97,11 +97,13 @@ def evaluate_pipeline():
     os.makedirs("reports", exist_ok=True)
     with open("reports/evaluation_results.json", "w") as f:
         # Convert EvaluationResult object to dictionary
-        try:
-            scores_dict = dict(result)
-        except Exception as e:
-            print(f"Error converting result to dict: {e}")
-            scores_dict = {"faithfulness": 0}
+        scores_dict = {}
+        for metric_name in ["faithfulness", "answer_relevancy", "context_precision", "context_recall"]:
+            try:
+                scores_dict[metric_name] = float(result[metric_name])
+            except Exception as e:
+                print(f"Warning extracting {metric_name}: {e}")
+                scores_dict[metric_name] = 0.0
             
         json.dump(scores_dict, f, indent=4)
         
