@@ -1,0 +1,49 @@
+# Environments & Secrets
+.env
+.env*.local
+*.env
+
+# Python / PyTorch / HuggingFace
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+ENV/
+env/
+
+# Node / Next.js
+node_modules/
+frontend/node_modules/
+.next/
+frontend/.next/
+out/
+frontend/out/
+.npm
+build/
+
+# RAG Data & Vector DB Persistence
+chroma_db/
+*.pkl
+traces/*.jsonl
+!traces/.gitkeep
+data/*
+!data/.gitkeep
+
+# IDE & OS Junk
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Task / Log files
+*.log
+out.txt
+test_out.txt
+
