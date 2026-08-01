@@ -71,7 +71,7 @@ def evaluate_pipeline():
     print("Running RAGAS evaluation...")
     
     # Use cheaper model for evaluation if desired, but we stick with the standard
-    eval_api_key = os.environ.get("GROQ_API_KEY") or getattr(Config, "GROQ_API_KEY", None) or "gsk_placeholder_for_ci_build"
+    eval_api_key = Config.get_groq_api_key()
     eval_llm = ChatOpenAI(model="llama-3.3-70b-versatile", base_url="https://api.groq.com/openai/v1", api_key=eval_api_key)
     eval_embeddings = HuggingFaceEmbeddings(
         model_name="all-MiniLM-L6-v2",

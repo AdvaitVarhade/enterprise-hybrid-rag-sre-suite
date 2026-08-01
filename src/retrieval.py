@@ -66,7 +66,7 @@ def get_retrieval_chain():
     )
     
     print("  -> Initializing LLM (via REST to avoid gRPC deadlock)...")
-    groq_key = os.environ.get("GROQ_API_KEY") or Config.GROQ_API_KEY or "gsk_placeholder_for_ci_build"
+    groq_key = Config.get_groq_api_key()
     llm = ChatOpenAI(
         model=Config.LLM_MODEL,
         temperature=0,
