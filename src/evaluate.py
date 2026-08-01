@@ -17,6 +17,7 @@ from ragas.metrics import (
 from langchain_openai import ChatOpenAI
 from langchain_huggingface import HuggingFaceEmbeddings
 
+from config import Config
 from retrieval import get_retrieval_chain
 
 def load_golden_dataset():
