@@ -6,7 +6,7 @@ load_dotenv()
 
 class Config:
     # LLM Settings
-    GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+    GROQ_API_KEY = os.getenv("GROQ_API_KEY") or "gsk_placeholder_for_ci_build"
     LLM_MODEL = "llama-3.3-70b-versatile"
     
     # Embedding Settings
