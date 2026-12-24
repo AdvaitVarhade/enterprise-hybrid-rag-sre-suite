@@ -11,34 +11,7 @@ A local-first **Hybrid Retrieval-Augmented Generation (RAG)** service combining 
 
 ## Architecture
 
-```mermaid
-flowchart TD
-    User["User Prompt"] --> UI["Next.js Chat UI (:3000)"]
-    UI -->|"POST /query"| API["FastAPI Gateway (:8000)"]
-    UI -->|"POST /upload"| Ingest["Ingestion Engine (PyMuPDF / TextLoader)"]
-
-    subgraph Retrieval["Two-Stage Hybrid Retrieval (CPU-Hardened)"]
-        API --> Dense["ChromaDB Vector Store<br/>all-MiniLM-L6-v2 (k=10)"]
-        API --> Sparse["BM25 Keyword Index<br/>chunks.pkl (k=10)"]
-        Dense --> Ensemble["EnsembleRetriever<br/>weights=[0.5, 0.5]"]
-        Sparse --> Ensemble
-        Ensemble --> Reranker["CrossEncoderReranker<br/>ms-marco-MiniLM-L-6-v2 (top_n=5)"]
-    end
-
-    Reranker --> LLM["Groq OpenAI-Compatible REST<br/>llama-3.3-70b-versatile"]
-    LLM --> API
-
-    Ingest -->|"Incremental add_documents"| Dense
-    Ingest -->|"Append & pickle"| Sparse
-
-    subgraph Observability["SRE Telemetry & CI/CD Gates"]
-        API -->|"Append JSONL"| Traces["traces/traces.jsonl"]
-        Eval["src/evaluate.py<br/>Ragas Harness"] -->|"Append History"| Reports["reports/evaluation_history.jsonl"]
-        Traces --> Dash["Streamlit SRE Dashboard (:8501)"]
-        Reports --> Dash
-        CI["GitHub Actions CI<br/>Smoke Gate + Ragas >= 0.85"] --> Eval
-    end
-```
+``![Enterprise Hybrid RAG & SRE Architecture](docs/hybrid_rag_architecture.png)``
 
 ---
 
