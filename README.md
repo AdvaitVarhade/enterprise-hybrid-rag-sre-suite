@@ -11,7 +11,7 @@ A local-first **Hybrid Retrieval-Augmented Generation (RAG)** service combining 
 
 ## Architecture
 
-``![Enterprise Hybrid RAG & SRE Architecture](docs/hybrid_rag_architecture.png)``
+![Enterprise Hybrid RAG & SRE Architecture](docs/hybrid_rag_architecture.png)
 
 ---
 
