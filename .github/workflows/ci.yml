@@ -7,53 +7,87 @@ on:
   push:
     branches:
       - main
+  workflow_dispatch:
 
 jobs:
-  evaluate:
+  smoke-and-lint:
+    name: Deterministic Smoke Tests & Syntax Check
     runs-on: ubuntu-latest
-    
+
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
       - name: Set up Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-          
-      - name: Install dependencies
+
+      - name: Install minimal test dependency
+        run: pip install python-dotenv
+
+      - name: Syntax check core source modules
+        run: python -m py_compile src/config.py src/api.py src/retrieval.py src/ingestion.py src/evaluate.py src/trace_logger.py dashboard/app.py
+
+      - name: Run deterministic smoke unit tests
+        run: python -m unittest discover -s tests -v
+
+  ragas-eval:
+    name: Live Ragas Quality Gate (0.85 Faithfulness)
+    runs-on: ubuntu-latest
+    needs: smoke-and-lint
+    if: github.event_name == 'workflow_dispatch'
+    env:
+      HAS_GROQ_KEY: ${{ secrets.GROQ_API_KEY != '' }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Check secret availability
+        run: |
+          if [ "$HAS_GROQ_KEY" != "true" ]; then
+            echo "GROQ_API_KEY secret is not configured; skipping live Ragas eval."
+            exit 0
+          fi
+
+      - name: Set up Python
+        if: env.HAS_GROQ_KEY == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install full dependencies
+        if: env.HAS_GROQ_KEY == 'true'
         run: |
           pip install -r requirements.txt
           pip install ragas==0.2.2 langchain-google-vertexai datasets nltk
 
       - name: Build Vector Index (Ingestion)
+        if: env.HAS_GROQ_KEY == 'true'
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-        run: |
-          python src/ingestion.py
+        run: python src/ingestion.py
 
       - name: Run Ragas Evaluation
+        if: env.HAS_GROQ_KEY == 'true'
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-        run: |
-          python src/evaluate.py
+        run: python src/evaluate.py
 
       - name: Check Evaluation Thresholds
+        if: env.HAS_GROQ_KEY == 'true'
         run: |
           python -c "
           import json, sys
-          try:
-              with open('reports/evaluation_results.json', 'r') as f:
-                  results = json.load(f)
-              faithfulness = results.get('faithfulness', 0)
-              print(f'Faithfulness Score: {faithfulness}')
-              if faithfulness < 0.85:
-                  print('Faithfulness is below the 0.85 threshold!')
-                  sys.exit(1)
-              print('All metrics passed the threshold!')
-          except Exception as e:
-              print(f'Error reading results: {e}')
+          with open('reports/evaluation_results.json', 'r') as f:
+              results = json.load(f)
+          faithfulness = results.get('faithfulness', 0)
+          print(f'Faithfulness Score: {faithfulness}')
+          if faithfulness < 0.85:
+              print('Faithfulness is below the 0.85 threshold!')
               sys.exit(1)
+          print('All metrics passed the threshold!')
           "

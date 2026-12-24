@@ -47,7 +47,7 @@ class QueryResponse(BaseModel):
 
 # Initialize chain globally BEFORE Uvicorn starts to prevent asyncio/CUDA deadlocks
 try:
-    print("Initializing RAG chain (CUDA PyTorch and Embeddings) globally...")
+    print("Initializing RAG chain (CPU mode, forced CUDA_VISIBLE_DEVICES=\"\")...")
     chain = get_retrieval_chain()
     print("RAG chain initialized successfully.")
 except Exception as e:
@@ -69,7 +69,10 @@ async def upload_file(file: UploadFile = File(...)):
         data_dir = os.path.join(os.path.dirname(__file__), "..", "data")
         os.makedirs(data_dir, exist_ok=True)
         
-        file_path = os.path.join(data_dir, file.filename)
+        safe_name = os.path.basename(file.filename or "")
+        if not safe_name:
+            raise HTTPException(status_code=400, detail="Invalid filename.")
+        file_path = os.path.join(data_dir, safe_name)
         with open(file_path, "wb") as buffer:
             shutil.copyfileobj(file.file, buffer)
             
@@ -152,6 +155,7 @@ async def query_rag(request: QueryRequest):
             llm_ms=llm_ms,
             input_tokens=input_tokens,
             output_tokens=output_tokens,
+            model=Config.LLM_MODEL,
             session_id=request.session_id,
         )
 
@@ -169,6 +173,7 @@ async def query_rag(request: QueryRequest):
             llm_ms=total_ms,
             input_tokens=0,
             output_tokens=0,
+            model=Config.LLM_MODEL,
             session_id=request.session_id,
             error=error_msg,
         )

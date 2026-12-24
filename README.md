@@ -1,167 +1,157 @@
-# 🚀 Enterprise Hybrid RAG & Production SRE Observability Suite
+# Enterprise Hybrid RAG & SRE Observability Suite
 
-An end-to-end, local-first **Hybrid Retrieval-Augmented Generation (RAG)** platform equipped with a ChatGPT/Claude/Gemini-style web interface, incremental document ingestion, and a production-grade **SRE Monitoring & Observability Dashboard** built with Streamlit & Plotly.
+![CI](https://github.com/AdvaitVarhade/enterprise-hybrid-rag-sre-suite/actions/workflows/ci.yml/badge.svg)
+![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-Backend-009688?logo=fastapi&logoColor=white)
+![License](https://img.shields.io/badge/License-MIT-blue.svg)
 
----
-
-## 🌟 Key Features
-
-### 🧠 Core Hybrid RAG Pipeline
-- **Hybrid Retrieval**: Combines **ChromaDB** (Dense Vector Embeddings) with **BM25** (Sparse Keyword Search) via `EnsembleRetriever` for maximum retrieval recall.
-- **Cross-Encoder Re-Ranking**: Uses `ms-marco-MiniLM-L-6-v2` re-ranker to accurately score and prioritize candidate passages.
-- **Dynamic Ingestion & Hot Reload**: Users can upload new documents (`.md`, `.pdf`, `.txt`) directly via the web interface. The system updates the vector index on the fly without server restarts.
-- **CPU-Hardened Execution**: Forced CPU execution for local embedding models & re-rankers, guaranteeing 100% stability against Windows PyTorch CUDA driver crashes.
-
-### 🎨 Modern Web Interface (`Next.js` + `TailwindCSS`)
-- **ChatGPT / Claude / Gemini UX**: Clean dark-mode app shell with fixed viewport navigation and zero unwanted scrollbars.
-- **Interactive Citations**: Staggered slide-in citation source chips with instant hover/click context preview.
-- **Floating Input Container**: Centered bottom prompt bar supporting `Shift+Enter` multi-line input.
-
-### 📊 Production SRE Observability Dashboard (`Streamlit` + `Plotly`)
-- **⚡ Latency Percentiles**: Real-time tracking of P50 & P95 latencies over time, alongside stacked waterfall charts breaking down time spent across **Dense/Sparse Retrieval**, **Cross-Encoder Re-Ranking**, and **LLM Generation**.
-- **💰 Cost & Token Accounting**: Dollar cost estimates and input/output token tracking per request.
-- **🎯 Quality Guardrails**: Offline **Ragas** metrics evaluation (Faithfulness, Answer Relevancy, Context Precision, Context Recall) with historical trend graphs benchmarked against a `0.85` CI/CD quality gate.
-- **🔥 Reliability Tracking**: Real-time error rate tracking vs. a `5.0%` SLO target.
-- **🔍 Deep-Dive Trace Inspector**: Interactive table allowing engineers to inspect individual queries, latency waterfalls, token counts, and raw retrieved chunks.
+A local-first **Hybrid Retrieval-Augmented Generation (RAG)** service combining **ChromaDB** dense vector search, **BM25** lexical search, and **Cross-Encoder** re-ranking behind **FastAPI**, paired with a **Streamlit + Plotly SRE observability dashboard** and a **GitHub Actions CI/CD evaluation gate**.
 
 ---
 
-## 🏗️ Architecture
+## Architecture
 
 ```mermaid
-graph TD
-    User([User Prompt]) --> UI[Next.js Chat UI]
-    UI -->|POST /query| API[FastAPI Server]
-    
-    subgraph RAG Pipeline
-        API --> Dense[ChromaDB Vector Store]
-        API --> Sparse[BM25 Keyword Index]
-        Dense --> Ensemble[Ensemble Retriever]
+flowchart TD
+    User["User Prompt"] --> UI["Next.js Chat UI (:3000)"]
+    UI -->|"POST /query"| API["FastAPI Gateway (:8000)"]
+    UI -->|"POST /upload"| Ingest["Ingestion Engine (PyMuPDF / TextLoader)"]
+
+    subgraph Retrieval["Two-Stage Hybrid Retrieval (CPU-Hardened)"]
+        API --> Dense["ChromaDB Vector Store<br/>all-MiniLM-L6-v2 (k=10)"]
+        API --> Sparse["BM25 Keyword Index<br/>chunks.pkl (k=10)"]
+        Dense --> Ensemble["EnsembleRetriever<br/>weights=[0.5, 0.5]"]
         Sparse --> Ensemble
-        Ensemble --> Reranker[Cross-Encoder Re-Ranker]
-        Reranker --> LLM[LLM Generator via Groq / Llama3]
+        Ensemble --> Reranker["CrossEncoderReranker<br/>ms-marco-MiniLM-L-6-v2 (top_n=5)"]
     end
 
-    subgraph Dynamic Ingestion
-        UI -->|POST /upload| API
-        API --> Ingest[Ingestion Engine]
-        Ingest --> ChromaDB
-        Ingest --> BM25
+    Reranker --> LLM["Groq OpenAI-Compatible REST<br/>llama-3.3-70b-versatile"]
+    LLM --> API
+
+    Ingest -->|"Incremental add_documents"| Dense
+    Ingest -->|"Append & pickle"| Sparse
+
+    subgraph Observability["SRE Telemetry & CI/CD Gates"]
+        API -->|"Append JSONL"| Traces["traces/traces.jsonl"]
+        Eval["src/evaluate.py<br/>Ragas Harness"] -->|"Append History"| Reports["reports/evaluation_history.jsonl"]
+        Traces --> Dash["Streamlit SRE Dashboard (:8501)"]
+        Reports --> Dash
+        CI["GitHub Actions CI<br/>Smoke Gate + Ragas >= 0.85"] --> Eval
     end
-
-    subgraph Observability Engine
-        API -->|Append Trace JSONL| LogFile[traces/traces.jsonl]
-        Eval[src/evaluate.py Ragas Eval] -->|Append History JSONL| EvalFile[reports/evaluation_history.jsonl]
-        LogFile --> Dashboard[Streamlit SRE Dashboard]
-        EvalFile --> Dashboard
-    end
 ```
 
 ---
 
-## 📦 Project Structure
+## Design Decisions & Tradeoffs
 
-```
-├── dashboard/
-│   └── app.py              # Streamlit SRE & Observability Dashboard
-├── frontend/               # Next.js Chat Web Application
-│   ├── src/
-│   │   ├── app/            # Main Page & Styles
-│   │   └── components/     # UI Components (Citations, Input, Sidebar)
-│   └── package.json
-├── src/
-│   ├── api.py              # FastAPI Web Backend & Trace Logging Hooks
-│   ├── retrieval.py        # Hybrid Retriever & Re-ranker Chain
-│   ├── ingestion.py        # Document Loader & Chunking Pipeline
-│   ├── evaluate.py         # Offline Ragas Metric Evaluator
-│   └── trace_logger.py     # High-performance JSONL Telemetry Logger
-├── reports/                # Ragas Evaluation Reports & Historical Logs
-├── traces/                 # Request Traces Storage
-├── run.bat                 # One-Click Windows Launcher Script
-├── start_all.bat           # Alias Launcher Script
-└── README.md
-```
-
----
-
-## ⚡ Quick Start
-
-### 1. Prerequisites
-- **Python 3.10+**
-- **Node.js 18+** & `npm`
-
-### 2. Environment Setup
-Clone the repository and copy the `.env.example` template:
-```bash
-cp .env.example .env
-```
-Open `.env` and configure your API keys:
-```ini
-GROQ_API_KEY="your_groq_api_key"
-GOOGLE_API_KEY="your_google_api_key"  # Optional
-```
-
-### 3. Install Dependencies
-
-**Python Backend & Dashboard:**
-```bash
-pip install -r requirements.txt
-```
-
-**Next.js Frontend:**
-```bash
-cd frontend
-npm install
-cd ..
-```
-
----
-
-## 🚀 Running the Application
-
-### Option 1: One-Click Launcher (Windows)
-Double-click `run.bat` or run:
-```cmd
-.\run.bat
-```
-This launches the FastAPI Backend, Next.js UI, and Streamlit Dashboard in separate terminal windows automatically.
-
-### Option 2: Manual Start
-Run each service in separate terminals:
-
-1. **Start Backend Server**:
-   ```bash
-   python src/api.py
-   ```
-2. **Start Chat UI**:
-   ```bash
-   cd frontend && npm run dev
-   ```
-3. **Start SRE Dashboard**:
-   ```bash
-   python -m streamlit run dashboard/app.py --server.port 8501
-   ```
-
----
-
-## 🔗 Port Mappings
-
-| Service | URL | Description |
+| Decision | Choice in Code | Tradeoff & Rationale |
 | :--- | :--- | :--- |
-| **Chat Web UI** | `http://localhost:3000` | User Chat Interface |
-| **FastAPI Backend** | `http://localhost:8000` | RAG API & Telemetry Endpoint |
-| **SRE Dashboard** | `http://localhost:8501` | Observability & Telemetry Metrics |
+| **Hybrid Retrieval** | `EnsembleRetriever` merging `BM25Retriever(k=10)` + `Chroma(k=10)` at `[0.5, 0.5]` (`src/retrieval.py`) | Dense embeddings miss exact error codes, identifiers, and acronyms; BM25 misses synonyms and paraphrases. Combining both raises candidate recall before re-ranking. |
+| **Two-Stage Re-Ranking** | `CrossEncoderReranker` (`cross-encoder/ms-marco-MiniLM-L-6-v2`, `top_n=5`) | Cross-encoders score `(query, chunk)` pairs jointly for higher precision than bi-encoders, at higher per-pair latency. Running on 20 merged candidates instead of the full corpus keeps CPU latency bounded. |
+| **CPU-Hardened Local Models** | `CUDA_VISIBLE_DEVICES=""` + `TOKENIZERS_PARALLELISM="false"` (`src/api.py`, `src/ingestion.py`) | Avoids Windows PyTorch CUDA context corruption and gRPC deadlocks across FastAPI reloads; trades raw GPU throughput for deterministic stability on laptop/CI hardware. |
+| **REST over gRPC for LLM** | `ChatOpenAI(..., base_url="https://api.groq.com/openai/v1")` (`src/retrieval.py`) | Uses Groq's OpenAI-compatible REST endpoint to eliminate gRPC initialization deadlocks on Windows alongside local PyTorch models. |
+| **Split CI Gates** | Deterministic smoke job (`unittest` + `py_compile`) on every push/PR; live Ragas eval job via `workflow_dispatch` (`.github/workflows/ci.yml`) | Keeps PR checks fast, reproducible, and green with zero paid API secrets, while preserving the `faithfulness >= 0.85` gate when `GROQ_API_KEY` is configured. |
 
 ---
 
-## 🎯 Running Ragas Evaluations
+## Evaluation & Verification
 
-To run offline quality evaluations against test datasets and update the SRE Quality Dashboard:
+This repository separates **deterministic CI checks** from **live LLM evaluation** so no unverified numbers are ever fabricated:
+
+### 1. Deterministic CI Smoke Suite (No API Key Required)
+Runs on every push and pull request in GitHub Actions (`.github/workflows/ci.yml`):
 ```bash
+python -m py_compile src/config.py src/api.py src/retrieval.py src/ingestion.py src/evaluate.py src/trace_logger.py dashboard/app.py
+python -m unittest discover -s tests -v
+```
+Validates `Config` defaults (`llama-3.3-70b-versatile`, `all-MiniLM-L6-v2`, `CHUNK_SIZE=800`, `CHUNK_OVERLAP=100`), prompt template JSON schema, `trace_logger.write_trace` JSONL serialization (latency sum, token totals, citation/refusal flags, error capture), and upload filename sanitization.
+
+### 2. Full Live Ragas Eval Harness (Requires `GROQ_API_KEY`)
+Evaluates the 2-query golden dataset in `src/evaluate.py` across **Faithfulness**, **Answer Relevancy**, **Context Precision**, and **Context Recall**, enforcing a CI gate at **`faithfulness >= 0.85`**:
+```bash
+python src/ingestion.py
 python src/evaluate.py
 ```
+Recorded baseline committed in `reports/evaluation_results.json` (on the 2-query synthetic corpus in `src/evaluate.py`):
+| Metric | Committed Baseline | CI Gate |
+| :--- | :--- | :--- |
+| `faithfulness` | `1.0000` | `>= 0.85` |
+| `answer_relevancy` | `0.8993` | Reported |
+| `context_precision` | `1.0000` | Reported |
+| `context_recall` | `1.0000` | Reported |
+
+> **Note on sample size:** The built-in golden dataset in `src/evaluate.py` is intentionally minimal (2 technical-policy QA pairs) as a regression smoke harness; expand `load_golden_dataset()` before using these metrics for production ranking decisions.
 
 ---
 
-## 📜 License
-MIT License. Free for open source and enterprise use.
+## Quick Start
+
+### 1. Environment Setup
+```bash
+git clone https://github.com/AdvaitVarhade/enterprise-hybrid-rag-sre-suite.git
+cd enterprise-hybrid-rag-sre-suite
+cp .env.example .env   # set GROQ_API_KEY (LANGFUSE_* optional)
+```
+
+### 2. Install Dependencies
+```bash
+pip install -r requirements.txt
+cd frontend && npm install && cd ..
+```
+
+### 3. Run Services
+| Service | URL | Command |
+| :--- | :--- | :--- |
+| **FastAPI Backend** | `http://localhost:8000` | `python src/api.py` |
+| **Next.js Chat UI** | `http://localhost:3000` | `cd frontend && npm run dev` |
+| **Streamlit SRE Dashboard** | `http://localhost:8501` | `python -m streamlit run dashboard/app.py --server.port 8501` |
+
+*(On Windows, `.\run.bat` launches all three services automatically.)*
+
+### 4. Sample Query Request & Response Schema
+```bash
+curl -X POST http://localhost:8000/query \
+  -H "Content-Type: application/json" \
+  -d '{"query": "What is the SLO latency for tier-1 services?", "session_id": "demo-1"}'
+```
+```json
+{
+  "answer": "...",
+  "context": [
+    { "content": "..." }
+  ]
+}
+```
+
+---
+
+## Engineering Limitations & Roadmap
+
+1. **Per-stage latency split is a proxy:** `src/api.py` currently estimates `retrieval_ms`, `rerank_ms`, and `llm_ms` as fixed `40% / 10% / 50%` ratios of wall-clock `total_ms`. Adding explicit `time.perf_counter()` timers inside `retrieval.py` is the next observability upgrade.
+2. **Token & cost accounting are estimates:** `input_tokens` and `output_tokens` use whitespace word counts (`len(text.split())`), and `trace_logger.py` applies static pricing constants (`$0.05` / `$0.08` per 1M tokens) rather than reading tokenizer usage metadata from the Groq API response.
+3. **BM25 persistence uses `pickle`:** `chunks.pkl` is rebuilt linearly on upload via `pickle.load`/`pickle.dump`, which is fine for small/medium corpora but should move to a proper append-only store (e.g., SQLite FTS5) for concurrent multi-worker deployments.
+4. **Expanded evaluation corpus:** Growing `load_golden_dataset()` beyond the current 2 synthetic QA pairs will make the `0.85` faithfulness gate statistically meaningful.
+
+---
+
+## Project Structure
+
+```text
+├── .github/workflows/ci.yml   # Split deterministic smoke gate + gated Ragas eval
+├── dashboard/app.py           # Streamlit + Plotly SRE observability dashboard
+├── frontend/                  # Next.js + TailwindCSS chat interface
+├── reports/                   # Evaluation JSON & historical JSONL logs
+├── src/
+│   ├── api.py                 # FastAPI backend (/query, /upload) & trace hooks
+│   ├── config.py              # Environment & model configuration
+│   ├── evaluate.py            # Offline Ragas evaluator
+│   ├── ingestion.py           # PyMuPDF / TextLoader chunking & dual-index writer
+│   ├── retrieval.py           # Chroma + BM25 EnsembleRetriever + Cross-Encoder
+│   └── trace_logger.py        # JSONL telemetry writer
+├── tests/
+│   └── test_smoke_pipeline.py # Deterministic unit tests (zero API key required)
+└── requirements.txt
+```
+
+## License
+MIT License.
